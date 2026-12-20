@@ -1,0 +1,5 @@
+/bin/
+/llm-gateway
+*.out
+*.prof
+.DS_Store
