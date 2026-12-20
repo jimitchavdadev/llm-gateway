@@ -19,3 +19,4 @@ When opening this repository in a new session:
 - `cache-stampede`
 - `retry-amplification`
 - `tail-latency`
+- `e2e-testing-patterns`
