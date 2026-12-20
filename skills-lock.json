@@ -71,6 +71,14 @@
       "skillPath": "skills/tail-latency/SKILL.md",
       "source": "auralshin/coding-skills",
       "sourceType": "github"
+    },
+    "technical-writing": {
+      "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
+      "computedHash": "b11a3fc8b32b1f6eb7478d9d4baff76e88a23a2d585099de39865bf7dd72a6a2",
+      "installMode": "copy",
+      "skillPath": "plugins/technical-writer/skills/technical-writing/SKILL.md",
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
     }
   },
   "version": 2

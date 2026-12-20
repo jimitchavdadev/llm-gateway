@@ -20,3 +20,4 @@ When opening this repository in a new session:
 - `retry-amplification`
 - `tail-latency`
 - `e2e-testing-patterns`
+- `technical-writing`

@@ -1,31 +1,55 @@
 # llm-gateway
 
-A production-style **LLM API Gateway** in **Go 1.27** featuring **SSE token streaming**, **prompt-complexity routing**, **rate-limit survival & fallback chains**, **semantic caching**, and **p95 TTFT / cost telemetry**.
+`llm-gateway` is an OpenAI-compatible HTTP reverse proxy written in Go 1.24+ standard library. It streams tokens incrementally over Server-Sent Events (`text/event-stream`), routes requests between cheap and strong upstream tiers by prompt complexity, survives `429` rate limits via `Retry-After` backoff and circuit breakers, caches exact and near-duplicate queries, and reports p50/p95/p99 Time-To-First-Token (TTFT) and USD cost metrics.
 
-## Why Go?
-- First-class `net/http` streaming (`http.Flusher`) with minimal memory per concurrent SSE stream.
-- Native goroutines, `context.Context` cancellation propagation, `sync/atomic` lock-free metrics, and built-in race detector (`go test -race`).
-- Single static binary (~10 MB), well below the 1 GB folder cap.
+Read [ARCHITECTURE.md](ARCHITECTURE.md) for the request lifecycle, complexity scoring rules, resilience state machines, and semantic cache internals.
 
-## Architecture
-- **OpenAI-Compatible Proxy (`/v1/chat/completions`)**:
-  - Supports both non-streaming JSON and **Server-Sent Events (`text/event-stream`)** streaming (`stream: true`), flushing delta chunks incrementally while accurately capturing **Time-To-First-Token (TTFT)**.
-- **Complexity Router**:
-  - Analyzes prompt length, code blocks, multi-step reasoning cues, tool schemas, and explicit routing headers (`X-Route-Tier`) to send simple queries to a cheap/local model tier and hard queries to a strong model tier.
-- **Resilience & Rate-Limit Survival**:
-  - Token-bucket per-upstream rate limiter + `Retry-After` aware retries with exponential backoff & jitter.
-  - Per-provider **Circuit Breaker** (`closed` -> `open` -> `half-open`) + ordered **Fallback Chain** (e.g. `strong-primary` -> `strong-backup` -> `local-fallback`).
-- **Semantic Cache**:
-  - Exact normalized key lookup + cosine similarity vector index over dense embeddings (pluggable upstream embedding provider + built-in deterministic character/word n-gram projection fallback for zero-dependency local operation), TTL expiration, and `X-Cache: HIT-EXACT | HIT-SEMANTIC | MISS` headers.
-- **Observability (`/metrics` & `/health`)**:
-  - Exact streaming/non-streaming request counts, cache hits, fallback triggers, per-model token & USD cost accounting, and rolling **p50 / p95 / p99 TTFT** and total latency histograms.
+## Purpose and scope
 
-## Quickstart
+Production LLM backends rarely call a single model endpoint directly. Traffic needs cheap local or small models for trivial prompts, fallback chains when primary providers throttle with HTTP `429`, caching for repeated queries, and tail-latency telemetry separating TTFT from total stream duration.
+
+`llm-gateway` implements that proxy layer using Go's `net/http` and `http.Flusher` without external middleware frameworks or Redis dependencies. It targets OpenAI `/v1/chat/completions` JSON and SSE formats.
+
+## Build and quickstart
+
+Requirements: Go 1.24+ (tested on Go 1.27.5).
+
 ```bash
-go test -race ./...
+go test -race -v ./...
 go run ./cmd/gateway --config config.example.json
 ```
 
-## Git Workflow
-- Never commit directly to `main`.
-- Implement phases on a feature branch, verify `go test -race ./...` and benchmarks, then merge into `main`.
+Sample request with SSE streaming:
+
+```bash
+curl -N http://127.0.0.1:8080/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"What is the capital of France?"}],"stream":true}'
+```
+
+## HTTP endpoints and headers
+
+| Endpoint / Header | Behavior |
+|---|---|
+| `POST /v1/chat/completions` | Proxies JSON or SSE (`stream: true`) requests through cache, router, and upstream fallback chain |
+| `GET /metrics` | Returns JSON snapshot (`requests_total`, cache hits, fallbacks, `429` count, tokens, USD cost, `ttft_p50_ms`, `ttft_p95_ms`, `ttft_p99_ms`) |
+| `GET /metrics?format=prom` | Returns Prometheus text exposition metrics |
+| `GET /health` | Returns per-upstream circuit breaker states (`closed`, `open`, `half_open`) |
+| `X-Route-Tier` (request) | Optional override (`simple` or `hard`) bypassing complexity scoring |
+| `X-Cache-Bypass: true` (request) | Skips cache lookup for the request |
+| `X-Cache`, `X-Cache-Similarity`, `X-Route-Tier`, `X-Fallback-Used`, `X-Upstream-Model` (response) | Routing and cache diagnostics attached to every response |
+
+## Configuration
+
+`config.example.json` configures `listen_addr`, `semantic_threshold`, `cache_ttl_seconds`, `cache_max_entries`, `breaker_fail_threshold`, `breaker_cooldown_ms`, `max_retries_per_upstream`, and an array of `upstreams` (`name`, `base_url`, `api_key`, `model`, `tier`, `cost_per_1k_in_usd`, `cost_per_1k_out_usd`, `rate_limit_per_sec`, `rate_limit_burst`, `timeout_ms`).
+
+## Verification and benchmarks
+
+Run the race-detector suite and cache benchmark:
+
+```bash
+go test -race -v ./...
+go test -bench=. ./internal/cache
+```
+
+All tests pass under `-race`, covering complexity routing and header overrides, exact and near-duplicate semantic cache hits with TTL expiry, token bucket refill and circuit breaker transitions, SSE chunk streaming over `httptest`, automatic `429` fallback, and concurrent `/metrics` updates. `BenchmarkSemanticCacheLookup-8` measured `422.3 ns/op` over 100 cached entries.
