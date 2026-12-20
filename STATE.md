@@ -1,14 +1,16 @@
 # Project State — `llm-gateway`
 
-- **Status**: Phase 1 Complete (Scaffold, docs, skills on `main`; ready to branch for Phase 2–4)
-- **Active Branch**: `main`
-- **Last Verified Command**: `npx skills add` audit checks passed
-- **Folder Size Cap**: < 1 GB (currently < 1 MB)
+- **Status**: Phases 1–4 Complete, verified with `go test -race -v ./...`, and merged to `main`
+- **Active Branch**: `main` (merged from `feat/implementation-phases`)
+- **Last Verified Commands**:
+  - `go test -race -v ./...`: all packages passed (`internal/cache`, `internal/proxy`, `internal/resilience`, `internal/router`)
+  - `go test -bench=. ./internal/cache`: `BenchmarkSemanticCacheLookup-8  422.3 ns/op`
+- **Folder Size Cap**: < 1 GB (currently `1.8M`)
 
 ## Where We Left Off
-Project scaffold, documentation, and local Go/systems skills (`golang-concurrency`, `golang-testing`, `golang-benchmark`, `golang-error-handling`, `golang-performance`, `cache-stampede`, `retry-amplification`, `tail-latency`) are ready. Next step is branching from `main` to implement the Go HTTP/SSE proxy, router, fallback/rate-limit resilience, semantic cache, and race-tested integration suite.
+Full Go LLM gateway (SSE proxy with `http.Flusher`, complexity router, token bucket + `429 Retry-After` backoff + circuit breaker + fallback chain, exact + semantic cosine cache, p95 TTFT & cost telemetry) is complete and verified.
 
-## Resume Checklist
-1. Read `PLAN.md` and check current git branch (`git status && git branch -a`).
-2. Run `go test -race ./...`.
-3. Inspect `.agents/skills/` for Go concurrency and tail-latency guidelines.
+## Resume Checklist & Next Ideas
+1. Run `go test -race -v ./...` to verify all concurrency, SSE, fallback, and cache tests.
+2. Run locally with `go run ./cmd/gateway --config config.example.json`.
+3. Next ideas: pluggable remote `/v1/embeddings` client for semantic cache alongside local projection, and streaming response reconstruction for exact-token cache replay.
