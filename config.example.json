@@ -1,0 +1,33 @@
+{
+  "listen_addr": ":8080",
+  "semantic_threshold": 0.85,
+  "cache_ttl_seconds": 300,
+  "cache_max_entries": 1000,
+  "breaker_fail_threshold": 3,
+  "breaker_cooldown_ms": 5000,
+  "max_retries_per_upstream": 2,
+  "upstreams": [
+    {
+      "name": "local-cheap",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "qwen2.5:3b",
+      "tier": "simple",
+      "cost_per_1k_in_usd": 0.0001,
+      "cost_per_1k_out_usd": 0.0002,
+      "rate_limit_per_sec": 50,
+      "rate_limit_burst": 20,
+      "timeout_ms": 10000
+    },
+    {
+      "name": "strong-primary",
+      "base_url": "https://api.openai.com/v1",
+      "model": "gpt-4o",
+      "tier": "hard",
+      "cost_per_1k_in_usd": 0.0025,
+      "cost_per_1k_out_usd": 0.01,
+      "rate_limit_per_sec": 20,
+      "rate_limit_burst": 10,
+      "timeout_ms": 30000
+    }
+  ]
+}
